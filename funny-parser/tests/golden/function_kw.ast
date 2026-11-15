@@ -1,0 +1,14 @@
+Program
+  Function inc
+    Params
+      VarDef x
+        Type int
+    Returns
+      VarDef r
+        Type int
+    Body
+      Assign
+        Var r
+        Binary +
+          Var x
+          Num 1

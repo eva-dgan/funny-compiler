@@ -1,0 +1,151 @@
+Program
+  Formula sorted
+    Params
+      VarDef a
+        Type int[]
+    Forall
+      VarDef i
+        Type int
+      Implies
+        And
+          Compare <=
+            Num 0
+            Var i
+          Compare <
+            Var i
+            Binary -
+              Call length
+                Var a
+              Num 1
+        Compare <=
+          Index
+            Var a
+            Var i
+          Index
+            Var a
+            Binary +
+              Var i
+              Num 1
+  Function divmod
+    Params
+      VarDef x
+        Type int
+      VarDef y
+        Type int
+    Requires
+      Compare !=
+        Var y
+        Num 0
+    Returns
+      VarDef q
+        Type int
+      VarDef r
+        Type int
+    Ensures
+      And
+        Compare ==
+          Var x
+          Binary +
+            Binary *
+              Var q
+              Var y
+            Var r
+        Not
+          Compare <
+            Var r
+            Num 0
+    Uses
+      VarDef k
+    Body
+      Block
+        Assume
+          Compare >
+            Var y
+            Num 0
+        Assign
+          Var k
+          Binary -
+            Binary *
+              Binary /
+                Var x
+                Var y
+              Num 2
+            Binary *
+              Binary +
+                Var x
+                Num 1
+              Var y
+        If
+          And
+            Compare >
+              Binary *
+                Binary +
+                  Var x
+                  Num 1
+                Num 2
+              Var y
+            Bool true
+          Then
+            TupleAssign
+              Targets
+                Var q
+                Var r
+              Call divmod
+                Binary -
+                  Var x
+                  Var y
+                Var y
+          Else
+            Block
+              Assign
+                Var q
+                Num 0
+              Assign
+                Var r
+                Var x
+        If
+          Implies
+            Compare >
+              Var x
+              Num 0
+            Implies
+              Compare >
+                Var y
+                Num 0
+              Compare >=
+                Var r
+                Num 0
+          Then
+            Assert
+              Or
+                FormulaRef sorted
+                  Var a
+                Exists
+                  VarDef z
+                    Type int
+                  Compare >
+                    Var z
+                    Var x
+        Assert
+          Compare <=
+            Binary *
+              Binary +
+                Var q
+                Num 1
+              Var y
+            Binary +
+              Var x
+              Var y
+  Function f
+    Params
+    Returns
+      VarDef r
+        Type int
+    Ensures
+      Compare ==
+        Var r
+        Num 1
+    Body
+      Assign
+        Var r
+        Num 1

@@ -1,0 +1,13 @@
+// сумма элементов массива
+sum(a: int[]) returns s: int
+uses i
+{
+  s = 0;
+  i = 0;
+  while (i < length(a))
+    invariant i >= 0
+  {
+    s = s + a[i];
+    i = i + 1;
+  }
+}

@@ -1,0 +1,59 @@
+Program
+  Function sum
+    Params
+      VarDef a
+        Type int[]
+    Requires
+      Compare >=
+        Call length
+          Var a
+        Num 0
+    Returns
+      VarDef s
+        Type int
+    Ensures
+      Or
+        Compare >=
+          Var s
+          Num 0
+        Compare <
+          Var s
+          Num 0
+    Uses
+      VarDef i
+    Body
+      Block
+        Assign
+          Var s
+          Num 0
+        Assign
+          Var i
+          Num 0
+        While
+          Compare <
+            Var i
+            Call length
+              Var a
+          Invariant
+            And
+              Compare >=
+                Var i
+                Num 0
+              Compare <=
+                Var i
+                Call length
+                  Var a
+          Body
+            Block
+              Assign
+                Var s
+                Binary +
+                  Var s
+                  Index
+                    Var a
+                    Var i
+              Assign
+                Var i
+                Binary +
+                  Var i
+                  Num 1

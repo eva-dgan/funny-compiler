@@ -1,0 +1,16 @@
+sorted(a: int[]) => forall (i: int | 0 <= i and i < length(a) - 1 -> a[i] <= a[i + 1])
+
+divmod(x: int, y: int)
+requires y != 0
+returns q: int, r: int
+ensures x == q * y + r and not (r < 0)
+uses k
+{
+  assume y > 0;
+  k = x / y * 2 - (x + 1) * y;
+  if ((x + 1) * 2 > y and true) q, r = divmod(x - y, y); else { q = 0; r = x; }
+  if (x > 0 -> y > 0 -> r >= 0) assert sorted(a) or exists (z: int | z > x);
+  assert (q + 1) * y <= x + y;
+}
+
+f() returns r: int ensures r == 1 r = 1;

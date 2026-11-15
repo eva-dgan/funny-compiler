@@ -1,0 +1,62 @@
+Program
+  Function swap
+    Params
+      VarDef a
+        Type int[]
+      VarDef i
+        Type int
+      VarDef j
+        Type int
+    Requires
+      And
+        And
+          And
+            Compare <=
+              Num 0
+              Var i
+            Compare <
+              Var i
+              Call length
+                Var a
+          Compare <=
+            Num 0
+            Var j
+        Compare <
+          Var j
+          Call length
+            Var a
+    Returns
+      VarDef b
+        Type int[]
+    Uses
+      VarDef t
+    Body
+      Block
+        Assign
+          Var b
+          Var a
+        Assign
+          Var t
+          Index
+            Var b
+            Var i
+        ArrayAssign
+          Index
+            Var b
+            Var i
+          Index
+            Var b
+            Var j
+        ArrayAssign
+          Index
+            Var b
+            Var j
+          Var t
+        ArrayAssign
+          Index
+            Index
+              Var b
+              Var i
+            Var j
+          Unary -
+            Num 1

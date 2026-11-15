@@ -1,0 +1,11 @@
+swap(a: int[], i: int, j: int)
+requires 0 <= i and i < length(a) and 0 <= j and j < length(a)
+returns b: int[]
+uses t
+{
+  b = a;
+  t = b[i];
+  b[i] = b[j];
+  b[j] = t;
+  b[i][j] = -1;
+}
