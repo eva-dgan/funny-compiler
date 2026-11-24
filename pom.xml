@@ -13,6 +13,7 @@
         <module>funny-lexer</module>
         <module>funny-parser</module>
         <module>funny-analyzer</module>
+        <module>funny-ir</module>
     </modules>
 
     <properties>
