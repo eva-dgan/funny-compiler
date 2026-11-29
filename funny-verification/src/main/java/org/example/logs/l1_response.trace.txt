@@ -1,0 +1,22 @@
+ltl l1_response: [] ((! ((state==s1))) || (<> ((state==s2))))
+starting claim 1
+Never claim moves to line 4	[(1)]
+  2:	proc  0 (Model:1) l1_response.pml:27 (state 1)	[((state==s0))]
+  2:	proc  0 (Model:1) l1_response.pml:27 (state 2)	[prev = state]
+  2:	proc  0 (Model:1) l1_response.pml:27 (state 3)	[state = s1]
+Never claim moves to line 3	[((!(!((state==s1)))&&!((state==s2))))]
+  4:	proc  0 (Model:1) l1_response.pml:29 (state 5)	[((state==s1))]
+  4:	proc  0 (Model:1) l1_response.pml:29 (state 6)	[prev = state]
+  4:	proc  0 (Model:1) l1_response.pml:29 (state 7)	[state = s1]
+  <<<<<START OF CYCLE>>>>>
+Never claim moves to line 8	[(!((state==s2)))]
+  6:	proc  0 (Model:1) l1_response.pml:29 (state 5)	[((state==s1))]
+  6:	proc  0 (Model:1) l1_response.pml:29 (state 6)	[prev = state]
+  6:	proc  0 (Model:1) l1_response.pml:29 (state 7)	[state = s1]
+spin: trail ends after 6 steps
+#processes: 1
+		state = s1
+		prev = s1
+  6:	proc  0 (Model:1) l1_response.pml:26 (state 21)
+  6:	proc  - (l1_response:1) _spin_nvr.tmp:7 (state 10)
+1 processes created

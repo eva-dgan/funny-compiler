@@ -1,0 +1,19 @@
+ltl w1_ef_ack: [] (! ((state==s2)))
+starting claim 1
+Never claim moves to line 4	[(1)]
+  2:	proc  0 (Model:1) w1_ef_ack.pml:27 (state 1)	[((state==s0))]
+  2:	proc  0 (Model:1) w1_ef_ack.pml:27 (state 2)	[prev = state]
+  2:	proc  0 (Model:1) w1_ef_ack.pml:27 (state 3)	[state = s1]
+  4:	proc  0 (Model:1) w1_ef_ack.pml:31 (state 9)	[((state==s1))]
+  4:	proc  0 (Model:1) w1_ef_ack.pml:31 (state 10)	[prev = state]
+  4:	proc  0 (Model:1) w1_ef_ack.pml:31 (state 11)	[state = s2]
+spin: _spin_nvr.tmp:3, Error: assertion violated
+spin: text of failed assertion: assert(!(!(!((state==s2)))))
+Never claim moves to line 3	[assert(!(!(!((state==s2)))))]
+spin: trail ends after 5 steps
+#processes: 1
+		state = s2
+		prev = s1
+  5:	proc  0 (Model:1) w1_ef_ack.pml:26 (state 21)
+  5:	proc  - (w1_ef_ack:1) _spin_nvr.tmp:2 (state 6)
+1 processes created
