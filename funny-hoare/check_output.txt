@@ -1,0 +1,8 @@
+A. Funny functions run through the project pipeline, requires => ensures: max2 169, sum 76, divmod 732, maxArr 1364 inputs
+B. sum: conditions checked: 3186911
+B. divmod: conditions checked: 2198533
+B. maxArr: conditions checked: 50910
+C1. sum, invariant without i <= n + 1: exit condition fails at n=0, i=2, r=1
+C2. sum, invariant 2r == i(i+1): fails on loop entry, e.g. at n=0 (i=1, r=0: 2*0 != 1*2)
+C3. maxArr, invariant v[k] < m instead of <=: not preserved by the body, e.g. at v=[-1, 0], m=0, i=1
+total checks=5438698, failed=0
