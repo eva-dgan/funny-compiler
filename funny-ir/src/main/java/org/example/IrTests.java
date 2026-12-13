@@ -14,6 +14,7 @@ import org.example.IR.*;
 import org.example.IRGen.*;
 import org.example.Interpreters.*;
 import org.example.Optimizer.*;
+import org.example.IRGen.Pipeline;
 
 public final class IrTests {
     static int passed = 0, failed = 0;
@@ -41,9 +42,7 @@ public final class IrTests {
         return s;
     }
 
-    static List<Object> args(Object... a) {
-        return new ArrayList<Object>(Arrays.asList(a));
-    }
+    static List<Object> args(Object... a) { return new ArrayList<Object>(Arrays.asList(a)); }
 
     static void checkStructure(String name, IRProgram prog) {
         for (IRFunction f : prog.functions.values()) {
@@ -111,7 +110,7 @@ public final class IrTests {
         }
     }
 
-    static String render(List<Object> in) {
+    public static String render(List<Object> in) {
         StringBuilder sb = new StringBuilder("(");
         for (Object o : in) sb.append(o instanceof int[] ? Arrays.toString((int[]) o) : o).append(' ');
         return sb.append(")").toString();
@@ -170,6 +169,32 @@ public final class IrTests {
         l.add(args((Object) new int[]{1, 2, 3}));
         l.add(args((Object) new int[]{-7, 0, 9, 4}));
         return l;
+    }
+
+    static final String ARRAY_SEMANTICS =
+            "ext() returns a: int[] { a[0] = 42; a[3] = 17; }\n"
+                    + "fill(n: int) returns a: int[] uses i { i = 0; while (i < n) { a[i] = i * i; i = i + 1; } }\n"
+                    + "negw(i: int) returns a: int[] { a[i] = 1; }\n"
+                    + "keep(v: int[]) returns w: int[], u: int[] { w = v; w[0] = 99; u = v; }\n"
+                    + "lenAfter(v: int[], k: int) returns n: int uses w { w = v; w[k] = 5; n = length(w); }";
+
+    static void testArraySemantics() {
+        Pipeline p = build(ARRAY_SEMANTICS);
+        Exec.Result r = new IRInterpreter(p.ir, 1000).run("ext", args());
+        check("array: a[0]=42; a[3]=17 gives [42,0,0,17]", r.toString().equals("[[42, 0, 0, 17]]"));
+        r = new IRInterpreter(p.ir, 1000).run("negw", args(-1));
+        check("array: negative index write is an error", "index out of bounds".equals(r.error));
+        r = new IRInterpreter(p.ir, 1000).run("keep", args((Object) new int[]{1, 2}));
+        check("array: assignment keeps the old value (immutable arrays)", r.toString().equals("[[99, 2], [1, 2]]"));
+        differential("ext", ARRAY_SEMANTICS, "ext", Arrays.asList(args()));
+        List<List<Object>> ns = new ArrayList<List<Object>>();
+        for (int n = -1; n <= 6; n++) ns.add(args(n));
+        differential("fill", ARRAY_SEMANTICS, "fill", ns);
+        differential("negw", ARRAY_SEMANTICS, "negw", ns);
+        differential("keep", ARRAY_SEMANTICS, "keep", arrs());
+        List<List<Object>> lk = new ArrayList<List<Object>>();
+        for (List<Object> a : arrs()) for (int k = -1; k < 6; k++) lk.add(args(a.get(0), k));
+        differential("lenAfter", ARRAY_SEMANTICS, "lenAfter", lk);
     }
 
     static void testPrograms() {
@@ -278,9 +303,9 @@ public final class IrTests {
 
         p = build("f(a: int[]) returns r: int, b: int[] { b = a; r = length(a); b[0] = 1; }");
         String t = IRPrinter.text(p.ir);
-        check("gen: array assignment copies", t.contains("copy a"));
+        check("gen: array assignment is a plain move (arrays are immutable values)", t.contains("b = a"));
         check("gen: length -> len", t.contains("len a"));
-        check("gen: astore", t.contains("b[0] = 1"));
+        check("gen: aset", t.contains("b = set b, 0, 1"));
 
         p = build("g() returns x: int, y: int { x = 1; y = 2; }\nf() returns r: int uses a, b { a, b = g(); r = a + b; }");
         t = IRPrinter.text(p.ir);
@@ -311,11 +336,7 @@ public final class IrTests {
         check("gen: asserts on has trap", IRPrinter.text(build("f(x: int) returns r: int { assert x > 0; r = x; }").ir).contains("trap"));
     }
 
-    static int count(String s, char c) {
-        int n = 0;
-        for (char x : s.toCharArray()) if (x == c) n++;
-        return n;
-    }
+    static int count(String s, char c) { int n = 0; for (char x : s.toCharArray()) if (x == c) n++; return n; }
 
     static boolean hasBackEdge(IRFunction f) {
         Map<String, Integer> idx = new HashMap<String, Integer>();
@@ -363,11 +384,11 @@ public final class IrTests {
         throw new IllegalArgumentException(name);
     }
 
-    static final class Gen {
+    public static final class Gen {
         final Random rnd;
         final StringBuilder sb = new StringBuilder();
         int depth;
-        Gen(long seed) { rnd = new Random(seed); }
+        public Gen(long seed) { rnd = new Random(seed); }
 
         String leaf() {
             switch (rnd.nextInt(8)) {
@@ -448,7 +469,7 @@ public final class IrTests {
             depth--;
         }
 
-        String program() {
+        public String program() {
             sb.append("h(p: int, q: int) returns r: int { r = p * 2 + q - 0; }\n");
             sb.append("two(p: int, q: int) returns r: int, s: int { r = p + q; s = p - q * 1; }\n");
             sb.append("main(a: int, b: int, v: int[]) returns r: int, s: int uses x, y, z, c0, c1, w {\n");
@@ -504,9 +525,229 @@ public final class IrTests {
         testPasses();
         testAllocation();
         testPrograms();
+        testArraySemantics();
         testFuzz(fuzz);
         System.out.println("differential comparisons: " + diffChecks);
         System.out.println("passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);
+        try { T1Tests.run(args); } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    public static final class T1Tests {
+        static int passed, failed, jvmRuns;
+
+        static void check(String name, boolean ok) {
+            if (ok) passed++;
+            else { failed++; System.out.println("FAIL: " + name); }
+        }
+
+        static void negative(String name, String src, int line, int col, String fragment) {
+            try {
+                Jvm.FunnyCompiler.compile(src, new Jvm.FunnyCompiler.Options());
+                check("negative " + name + ": ошибка должна быть найдена", false);
+            } catch (Pipeline.FrontendError e) {
+                org.example.funny.parser.Diagnostic d = e.diagnostics.get(0);
+                boolean ok = d.line == line && d.col == col && d.message.contains(fragment);
+                if (!ok) System.out.println("  got " + d + " expected " + line + ":" + col + " '" + fragment + "'");
+                check("negative " + name, ok);
+            }
+        }
+
+        static void testNegative() {
+            negative("запись в параметр", "f(a: int) returns r: int { a = 5; r = a; }", 1, 28, "read-only parameter 'a'");
+            negative("запись в элемент параметра-массива", "f(a: int[]) returns r: int { a[0] = 5; r = a[0]; }", 1, 30, "read-only parameter 'a'");
+            negative("необъявленная переменная", "f(a: int) returns r: int { r = b + 1; }", 1, 32, "undeclared variable 'b'");
+            negative("необъявленная функция", "f(a: int) returns r: int { r = g(a); }", 1, 32, "undeclared function 'g'");
+            negative("индексация int", "f(a: int) returns r: int { r = a[0]; }", 1, 33, "indexing requires int[]");
+            negative("int[] в int", "f(a: int[]) returns r: int { r = a; }", 1, 32, "type mismatch");
+            negative("length от int", "f(a: int) returns r: int { r = length(a); }", 1, 39, "expected int[], got int");
+            negative("число аргументов", "g(x: int) returns y: int { y = x; }\nf(a: int) returns r: int { r = g(a, a); }", 2, 32, "expects 1 arguments, got 2");
+            negative("многозначный вызов в выражении", "f(a: int) returns r: int, s: int { r = a; s = a; }\nh(a: int) returns r: int { r = f(a); }", 2, 32, "tuple assignment");
+            negative("повторное объявление", "f(a: int) returns r: int uses a { r = a; }", 1, 31, "redefinition of symbol 'a'");
+            negative("дубликат функции", "f(a: int) returns r: int { r = 1; }\nf(b: int) returns r: int { r = 2; }", 2, 1, "redefinition of function");
+            negative("синтаксис выражения", "f(a: int) returns r: int { r = a +; }", 1, 35, "expected expression");
+            negative("число присваиваемых", "g(x: int) returns y: int { y = x; }\nf(a: int) returns r: int, s: int { r, s = g(a); }", 2, 41, "returns 1 values but 2 variables");
+            negative("запись в параметр через кортеж", "g(x: int) returns y: int, z: int { y = x; z = x; }\nf(a: int) returns r: int { a, r = g(a); }", 2, 28, "read-only parameter 'a'");
+        }
+
+        static final String LIB =
+                "fact(n: int) returns r: int uses i { r = 1; i = 1; while (i <= n) { r = r * i; i = i + 1; } }\n" +
+                        "fib(n: int) returns r: int uses a, b { if (n < 2) { r = n; } else { a = fib(n - 1); b = fib(n - 2); r = a + b; } }\n" +
+                        "gcd(a: int, b: int) returns r: int uses x, y, t { x = a; y = b; while (y != 0) { t = x - (x / y) * y; x = y; y = t; } r = x; }\n" +
+                        "sign(x: int) returns r: int { if (x < 0) { r = 0 - 1; } else { if (x == 0) { r = 0; } else { r = 1; } } }\n" +
+                        "arith(a: int, b: int) returns r: int { r = (a + b) * (a - b) - -a; }\n" +
+                        "div(a: int, b: int) returns r: int { r = a / b; }\n" +
+                        "sum(v: int[]) returns s: int uses i { s = 0; i = 0; while (i < length(v)) { s = s + v[i]; i = i + 1; } }\n" +
+                        "get(v: int[], i: int) returns r: int { r = v[i]; }\n" +
+                        "fill(n: int) returns a: int[] uses i { i = 0; while (i < n) { a[i] = i * i; i = i + 1; } }\n" +
+                        "grow(v: int[]) returns a: int[] { a = v; a[length(v) + 2] = 7; }\n" +
+                        "neg(v: int[]) returns a: int[] { a = v; a[0 - 1] = 7; }\n" +
+                        "empty() returns a: int[], n: int { n = length(a); }\n" +
+                        "copyOnWrite(v: int[]) returns a: int[], b: int[] { a = v; b = a; b[0] = 99; }\n" +
+                        "minmax(a: int, b: int) returns lo: int, hi: int { if (a < b) { lo = a; hi = b; } else { lo = b; hi = a; } }\n" +
+                        "useMinmax(a: int, b: int) returns r: int uses lo, hi { lo, hi = minmax(a, b); r = hi - lo; }\n" +
+                        "split(v: int[]) returns n: int, w: int[] { n = length(v); w = v; w[n] = n; }\n" +
+                        "useSplit(v: int[]) returns r: int uses n, w { n, w = split(v); r = n + length(w); }\n" +
+                        "chk(x: int) returns r: int { assert x > 0; r = x; }\n" +
+                        "cond(a: int, b: int) returns r: int { if (a > 0 and b > 0 or a == b) { r = 1; } else { r = 2; } }\n";
+
+        static List<Object> args(Object... a) { return new ArrayList<Object>(Arrays.asList(a)); }
+        static int[] arr(int... v) { return v; }
+
+        enum Cfg {
+            NOOPT("без оптимизаций"), OPT("все оптимизации"), REGALLOC("оптимизации + раскраска слотов");
+            final String title;
+            Cfg(String t) { title = t; }
+        }
+
+        static Jvm.FunnyCompiler.Compiled build(String src, Cfg cfg) throws Pipeline.FrontendError {
+            Jvm.FunnyCompiler.Options o = new Jvm.FunnyCompiler.Options();
+            if (cfg == Cfg.NOOPT) o.passes = Optimizer.none();
+            o.regAlloc = cfg == Cfg.REGALLOC;
+            return Jvm.FunnyCompiler.compile(src, o);
+        }
+
+        static String show(Exec.Result r) { return r.toString(); }
+
+        static void expect(Class<?> cls, Jvm.FunnyCompiler.Compiled c, Cfg cfg, String fn, List<Object> in, Object... values) {
+            Exec.Result r = Jvm.FunnyCompiler.run(cls, c.optimized.get(fn), in, 10000);
+            jvmRuns++;
+            boolean ok = r.error == null && r.values.size() == values.length;
+            for (int i = 0; ok && i < values.length; i++) {
+                Object a = r.values.get(i), b = values[i];
+                ok = a instanceof int[] ? Arrays.equals((int[]) a, (int[]) b) : a.equals(b);
+            }
+            if (!ok) System.out.println("  " + fn + "(" + IrTests.render(in) + ") [" + cfg.title + "]: got " + show(r) + ", expected " + Arrays.deepToString(values));
+            check("jvm " + fn + " [" + cfg.title + "] " + IrTests.render(in), ok);
+        }
+
+        static void expectError(Class<?> cls, Jvm.FunnyCompiler.Compiled c, Cfg cfg, String fn, List<Object> in, String msg) {
+            Exec.Result r = Jvm.FunnyCompiler.run(cls, c.optimized.get(fn), in, 10000);
+            jvmRuns++;
+            boolean ok = r.error != null && r.error.startsWith(msg);
+            if (!ok) System.out.println("  " + fn + "(" + IrTests.render(in) + ") [" + cfg.title + "]: got " + show(r) + ", expected error " + msg);
+            check("jvm error " + fn + " [" + cfg.title + "] " + IrTests.render(in), ok);
+        }
+
+        static void testPositive() throws Exception {
+            for (Cfg cfg : Cfg.values()) {
+                Jvm.FunnyCompiler.Compiled c = build(LIB, cfg);
+                Class<?> k = Jvm.FunnyCompiler.load(c);
+                expect(k, c, cfg, "fact", args(0), 1);
+                expect(k, c, cfg, "fact", args(5), 120);
+                expect(k, c, cfg, "fact", args(13), 1932053504);
+                expect(k, c, cfg, "fib", args(12), 144);
+                expect(k, c, cfg, "gcd", args(48, 18), 6);
+                expect(k, c, cfg, "sign", args(-7), -1);
+                expect(k, c, cfg, "sign", args(0), 0);
+                expect(k, c, cfg, "sign", args(9), 1);
+                expect(k, c, cfg, "arith", args(5, 3), 16 + 5);
+                expect(k, c, cfg, "arith", args(Integer.MAX_VALUE, -1), (Integer.MAX_VALUE - 1) * (Integer.MAX_VALUE + 1) + Integer.MAX_VALUE);
+                expect(k, c, cfg, "div", args(-7, 2), -3);
+                expect(k, c, cfg, "sum", args(arr(1, 2, 3, 4)), 10);
+                expect(k, c, cfg, "sum", args(arr()), 0);
+                expect(k, c, cfg, "get", args(arr(5, 6, 7), 2), 7);
+                expect(k, c, cfg, "fill", args(5), arr(0, 1, 4, 9, 16));
+                expect(k, c, cfg, "grow", args(arr(1)), arr(1, 0, 0, 7));
+                expect(k, c, cfg, "empty", args(), arr(), 0);
+                expect(k, c, cfg, "copyOnWrite", args(arr(1, 2)), arr(1, 2), arr(99, 2));
+                expect(k, c, cfg, "minmax", args(9, 4), 4, 9);
+                expect(k, c, cfg, "useMinmax", args(9, 4), 5);
+                expect(k, c, cfg, "split", args(arr(4, 5)), 2, arr(4, 5, 2));
+                expect(k, c, cfg, "useSplit", args(arr(4, 5)), 5);
+                expect(k, c, cfg, "chk", args(3), 3);
+                expect(k, c, cfg, "cond", args(1, 1), 1);
+                expect(k, c, cfg, "cond", args(-1, 5), 2);
+                expect(k, c, cfg, "cond", args(-2, -2), 1);
+
+                expectError(k, c, cfg, "div", args(1, 0), "division by zero");
+                expectError(k, c, cfg, "get", args(arr(1, 2), 2), "index out of bounds");
+                expectError(k, c, cfg, "get", args(arr(1, 2), -1), "index out of bounds");
+                expectError(k, c, cfg, "neg", args(arr(1)), "index out of bounds");
+                expectError(k, c, cfg, "chk", args(0), "assertion failed");
+            }
+        }
+
+        static void testClassFile() throws Exception {
+            Jvm.FunnyCompiler.Compiled c = build(LIB, Cfg.OPT);
+            byte[] b = c.classBytes;
+            check("class: magic CAFEBABE", (b[0] & 0xff) == 0xCA && (b[1] & 0xff) == 0xFE && (b[2] & 0xff) == 0xBA && (b[3] & 0xff) == 0xBE);
+            check("class: версия 49", b[7] == 49);
+            Class<?> k = Jvm.FunnyCompiler.load(c);
+            int methods = 0;
+            for (java.lang.reflect.Method m : k.getDeclaredMethods()) methods++;
+            check("class: все функции стали методами (" + methods + ")", methods == c.optimized.functions.size());
+            // типы сигнатур: int -> int, int[] -> ImmutableIntArray, несколько int -> int[], смесь -> Object[]
+            check("sig: sum", sig(k, "sum").equals("(org.example.ImmutableIntArray)int"));
+            check("sig: minmax", sig(k, "minmax").equals("(int,int)int[]"));
+            check("sig: split", sig(k, "split").equals("(org.example.ImmutableIntArray)java.lang.Object[]"));
+            check("sig: fill", sig(k, "fill").equals("(int)org.example.ImmutableIntArray"));
+            // верификатор JVM: класс с реальной загрузкой и линковкой всех методов
+            Class.forName(c.className, true, k.getClassLoader());
+            check("class: загружен и прошёл верификацию", true);
+        }
+
+        static String sig(Class<?> k, String name) {
+            for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
+                if (!m.getName().equals(name)) continue;
+                StringBuilder sb = new StringBuilder("(");
+                Class<?>[] ps = m.getParameterTypes();
+                for (int i = 0; i < ps.length; i++) sb.append(i > 0 ? "," : "").append(ps[i].getCanonicalName());
+                return sb.append(")").append(m.getReturnType().getCanonicalName()).toString();
+            }
+            return "?";
+        }
+
+        static void testRuntime() {
+            ImmutableIntArray a = ImmutableIntArray.of(1, 2);
+            ImmutableIntArray b = a.set(4, 9);
+            check("runtime: set не меняет исходный", a.length() == 2 && a.get(1) == 2);
+            check("runtime: set удлиняет и заполняет нулями", b.length() == 5 && b.get(2) == 0 && b.get(4) == 9);
+            check("runtime: EMPTY", ImmutableIntArray.EMPTY.length() == 0);
+            try { a.get(2); check("runtime: get за границей", false); } catch (ArrayIndexOutOfBoundsException e) { check("runtime: get за границей", true); }
+            try { a.set(-1, 0); check("runtime: set с отрицательным индексом", false); } catch (ArrayIndexOutOfBoundsException e) { check("runtime: set с отрицательным индексом", true); }
+        }
+
+        static void testFuzz(int programs) throws Exception {
+            int built = 0, runs = 0;
+            for (int seed = 1; seed <= programs; seed++) {
+                String src = new IrTests.Gen(seed).program();
+                Pipeline p;
+                try { p = Pipeline.build(src, true); } catch (Pipeline.FrontendError e) { continue; }
+                built++;
+                Class<?>[] ks = new Class<?>[Cfg.values().length];
+                Jvm.FunnyCompiler.Compiled[] cs = new Jvm.FunnyCompiler.Compiled[ks.length];
+                for (Cfg cfg : Cfg.values()) { cs[cfg.ordinal()] = build(src, cfg); ks[cfg.ordinal()] = Jvm.FunnyCompiler.load(cs[cfg.ordinal()]); }
+                Random in = new Random(seed * 31L);
+                for (int t = 0; t < 6; t++) {
+                    int[] v = new int[in.nextInt(5)];
+                    for (int i = 0; i < v.length; i++) v[i] = in.nextInt(21) - 10;
+                    List<Object> a = args(in.nextInt(15) - 7, in.nextInt(15) - 7, v);
+                    Exec.Result ref = new AstInterpreter(p.ast, p.types, true, 100000).run("main", a);
+                    if (ref.stepLimit) continue;
+                    for (Cfg cfg : Cfg.values()) {
+                        Exec.Result r = Jvm.FunnyCompiler.run(ks[cfg.ordinal()], cs[cfg.ordinal()].optimized.get("main"), a, 5000);
+                        jvmRuns++; runs++;
+                        boolean ok = ref.sameAs(r);
+                        if (!ok) System.out.println("fuzz seed " + seed + " [" + cfg.title + "]: AST=" + ref + " JVM=" + r + " in=" + IrTests.render(a) + "\n" + src);
+                        check("fuzz seed " + seed + " " + cfg + " input " + t, ok);
+                    }
+                }
+            }
+            System.out.println("fuzz: " + built + " programs built, " + runs + " JVM runs compared with AST interpreter");
+            check("fuzz: most generated programs are valid", built >= programs * 0.8);
+        }
+
+        public static void run(String[] args) throws Exception {
+            int fuzz = args.length > 0 ? Integer.parseInt(args[0]) : 200;
+            testNegative();
+            testRuntime();
+            testPositive();
+            testClassFile();
+            testFuzz(fuzz);
+            System.out.println("JVM runs: " + jvmRuns);
+            System.out.println("passed=" + passed + " failed=" + failed);
+            if (failed > 0) System.exit(1);
+        }
     }
 }

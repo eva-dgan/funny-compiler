@@ -123,7 +123,7 @@ public final class IRGen {
                 Reg arr = regs.get(target.kids.get(0).value);
                 Operand idx = genExpr(target.kids.get(1), null);
                 Operand val = genExpr(s.kids.get(1), null);
-                emit(Instr.astore(arr, idx, val), s);
+                emit(Instr.aset(arr, arr, idx, val), s);
                 break;
             }
             case "TupleAssign": {
@@ -246,7 +246,7 @@ public final class IRGen {
             case "Var": {
                 Reg r = regs.get(e.value);
                 if (dst == null) return r;
-                emit(r.type == IrType.ARRAY ? Instr.acopy(dst, r) : Instr.mov(dst, r), e);
+                emit(Instr.mov(dst, r), e);
                 return dst;
             }
             case "Binary": {

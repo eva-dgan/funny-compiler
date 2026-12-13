@@ -1,0 +1,34 @@
+// Демонстрация компиляции Funny -> JVM: циклы, ветвления, массивы, многозначный возврат, рекурсия.
+fact(n: int) returns r: int uses i {
+  r = 1; i = 1;
+  while (i <= n) { r = r * i; i = i + 1; }
+}
+
+fib(n: int) returns r: int uses a, b {
+  if (n < 2) { r = n; } else { a = fib(n - 1); b = fib(n - 2); r = a + b; }
+}
+
+calc(n: int) returns r: int uses i, k {
+  k = 2 * 3 + 1;
+  r = 0 * n + (k - 7);
+  i = 0;
+  while (i < n) { r = r + (i * 1) + (n + 5) * 2 + (n + 5) * 2; i = i + 1; }
+}
+
+fill(n: int) returns a: int[] uses i {
+  i = 0;
+  while (i < n) { a[i] = i * i; i = i + 1; }
+}
+
+sum(v: int[]) returns s: int uses i {
+  s = 0; i = 0;
+  while (i < length(v)) { s = s + v[i]; i = i + 1; }
+}
+
+minmax(a: int, b: int) returns lo: int, hi: int {
+  if (a < b) { lo = a; hi = b; } else { lo = b; hi = a; }
+}
+
+spread(a: int, b: int) returns r: int uses lo, hi { lo, hi = minmax(a, b); r = hi - lo; }
+
+safeDiv(a: int, b: int) returns r: int { r = a / b; }

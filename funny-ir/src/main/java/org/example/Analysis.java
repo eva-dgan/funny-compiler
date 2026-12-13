@@ -70,7 +70,9 @@ public final class Analysis {
             public int intColors, arrayColors;
             public int edges;
 
-            public int colors() { return intColors + arrayColors; }
+            public int colors() {
+                return intColors + arrayColors;
+            }
 
             public String toText() {
                 StringBuilder sb = new StringBuilder();

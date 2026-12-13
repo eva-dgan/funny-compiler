@@ -22,7 +22,9 @@ public final class IR {
     public static final class Const implements Operand {
         public final int value;
 
-        public Const(int value) { this.value = value; }
+        public Const(int value) {
+            this.value = value;
+        }
 
         @Override public boolean equals(Object o) {
             return o instanceof Const && ((Const) o).value == value;
@@ -55,8 +57,13 @@ public final class IR {
         @Override public boolean equals(Object o) {
             return o instanceof Reg && ((Reg) o).name.equals(name);
         }
-        @Override public int hashCode() { return name.hashCode(); }
-        @Override public String toString() { return name; }
+        @Override public int hashCode() {
+            return name.hashCode();
+
+        }
+        @Override public String toString() {
+            return name;
+        }
     }
 
     public enum IrType {
@@ -72,7 +79,7 @@ public final class IR {
     }
 
     public static final class Instr {
-        public enum Op { MOV, ADD, SUB, MUL, DIV, NEG, ALOAD, ASTORE, ALEN, ACOPY, CALL, BR, JMP, RET, TRAP }
+        public enum Op { MOV, ADD, SUB, MUL, DIV, NEG, ALOAD, ASET, ALEN, CALL, BR, JMP, RET, TRAP }
 
         public enum Rel {
             EQ("=="), NE("!="), LT("<"), LE("<="), GT(">"), GE(">=");
@@ -132,15 +139,12 @@ public final class IR {
         public static Instr aload(Reg d, Reg arr, Operand idx) {
             return new Instr(Op.ALOAD, one(d), twoA(arr, idx), NO_LABELS, null, null, 0, 0);
         }
-        public static Instr astore(Reg arr, Operand idx, Operand val) {
+        public static Instr aset(Reg d, Reg arr, Operand idx, Operand val) {
             List<Operand> as = new ArrayList<Operand>(); as.add(arr); as.add(idx); as.add(val);
-            return new Instr(Op.ASTORE, NO_REGS, as, NO_LABELS, null, null, 0, 0);
+            return new Instr(Op.ASET, one(d), as, NO_LABELS, null, null, 0, 0);
         }
         public static Instr alen(Reg d, Reg arr) {
             return new Instr(Op.ALEN, one(d), oneA(arr), NO_LABELS, null, null, 0, 0);
-        }
-        public static Instr acopy(Reg d, Reg src) {
-            return new Instr(Op.ACOPY, one(d), oneA(src), NO_LABELS, null, null, 0, 0);
         }
         public static Instr call(List<Reg> ds, String callee, List<Operand> args) {
             return new Instr(Op.CALL, ds, args, NO_LABELS, null, callee, 0, 0);
@@ -161,15 +165,18 @@ public final class IR {
         }
 
         private static List<Reg> one(Reg d) {
-            List<Reg> l = new ArrayList<Reg>(); l.add(d);
+            List<Reg> l = new ArrayList<Reg>();
+            l.add(d);
             return l;
         }
         private static List<Operand> oneA(Operand a) {
-            List<Operand> l = new ArrayList<Operand>(); l.add(a);
+            List<Operand> l = new ArrayList<Operand>();
+            l.add(a);
             return l;
         }
         private static List<Operand> twoA(Operand a, Operand b) {
-            List<Operand> l = new ArrayList<Operand>(); l.add(a); l.add(b);
+            List<Operand> l = new ArrayList<Operand>();
+            l.add(a); l.add(b);
             return l;
         }
 
@@ -243,8 +250,8 @@ public final class IR {
         }
 
         public Block entry() {
-            return blocks.get(0);
-        }
+
+            return blocks.get(0); }
 
         public Block block(String label) {
             for (Block b : blocks) if (b.label.equals(label)) return b;
@@ -312,9 +319,8 @@ public final class IR {
                 case DIV:    return in.dst() + " = " + in.arg(0) + " / " + in.arg(1);
                 case NEG:    return in.dst() + " = -" + in.arg(0);
                 case ALOAD:  return in.dst() + " = " + in.arg(0) + "[" + in.arg(1) + "]";
-                case ASTORE: return in.arg(0) + "[" + in.arg(1) + "] = " + in.arg(2);
+                case ASET:   return in.dst() + " = set " + in.arg(0) + ", " + in.arg(1) + ", " + in.arg(2);
                 case ALEN:   return in.dst() + " = len " + in.arg(0);
-                case ACOPY:  return in.dst() + " = copy " + in.arg(0);
                 case CALL:   return join(in.dsts) + " = call " + in.text + "(" + join(in.args) + ")";
                 case BR:     return "br " + in.arg(0) + " " + in.rel.text + " " + in.arg(1) + ", " + in.targets.get(0) + ", " + in.targets.get(1);
                 case JMP:    return "jmp " + in.targets.get(0);
@@ -343,7 +349,8 @@ public final class IR {
 
         public static String text(IRFunction f) {
             StringBuilder sb = new StringBuilder();
-            sb.append("func ").append(f.name).append("(").append(decls(f.params)).append(") -> (").append(decls(f.returns)).append(")\n");
+            sb.append("func ").append(f.name).append("(").append(decls(f.params)).append(") -> (")
+                    .append(decls(f.returns)).append(")\n");
             if (!f.locals.isEmpty()) sb.append("  locals: ").append(decls(f.locals)).append('\n');
             List<Reg> temps = f.temps();
             if (!temps.isEmpty()) sb.append("  temps:  ").append(decls(temps)).append('\n');

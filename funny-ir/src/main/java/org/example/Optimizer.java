@@ -25,12 +25,8 @@ public final class Optimizer {
         Pass(String key) { this.key = key; }
     }
 
-    public static Set<Pass> all() {
-        return EnumSet.allOf(Pass.class);
-    }
-    public static Set<Pass> none() {
-        return EnumSet.noneOf(Pass.class);
-    }
+    public static Set<Pass> all() { return EnumSet.allOf(Pass.class); }
+    public static Set<Pass> none() { return EnumSet.noneOf(Pass.class); }
 
     public static Set<Pass> parse(String list) {
         if (list.equals("all")) return all();
@@ -50,7 +46,8 @@ public final class Optimizer {
         public int iterations;
         public final Map<Pass, Integer> changes = new EnumMap<Pass, Integer>(Pass.class);
         int total() {
-            int t = 0; for (int v : changes.values()) t += v;
+            int t = 0;
+            for (int v : changes.values()) t += v;
             return t;
         }
         void add(Pass p, int n) {
@@ -70,15 +67,9 @@ public final class Optimizer {
         Cfg.rebuildEdges(f);
         for (int iter = 0; iter < 30; iter++) {
             int before = st.total();
-            if (passes.contains(Pass.CONST))   {
-                st.add(Pass.CONST, constProp(f));
-                Cfg.rebuildEdges(f);
-            }
+            if (passes.contains(Pass.CONST))   { st.add(Pass.CONST, constProp(f)); Cfg.rebuildEdges(f); }
             if (passes.contains(Pass.COPY))    st.add(Pass.COPY, copyProp(f));
-            if (passes.contains(Pass.ALGEBRA)) {
-                st.add(Pass.ALGEBRA, algebra(f));
-                Cfg.rebuildEdges(f);
-            }
+            if (passes.contains(Pass.ALGEBRA)) { st.add(Pass.ALGEBRA, algebra(f)); Cfg.rebuildEdges(f); }
             if (passes.contains(Pass.CSE))     st.add(Pass.CSE, cse(f));
             if (passes.contains(Pass.DCE))     st.add(Pass.DCE, dce(f));
             if (passes.contains(Pass.CFG))     st.add(Pass.CFG, Cfg.cleanup(f));
@@ -104,15 +95,9 @@ public final class Optimizer {
         return na == null ? in : in.withArgs(na);
     }
 
-    static boolean isConst(Operand o) {
-        return o instanceof Const;
-    }
-    static boolean isC(Operand o, int v) {
-        return o instanceof Const && ((Const) o).value == v;
-    }
-    static int val(Operand o) {
-        return ((Const) o).value;
-    }
+    static boolean isConst(Operand o) { return o instanceof Const; }
+    static boolean isC(Operand o, int v) { return o instanceof Const && ((Const) o).value == v; }
+    static int val(Operand o) { return ((Const) o).value; }
 
     private static Instr fold(Instr in) {
         switch (in.op) {
@@ -178,10 +163,7 @@ public final class Optimizer {
                             na.set(i, copies.get(a));
                         }
                     }
-                    if (na != null) {
-                        cur = cur.withArgs(na);
-                        changes++;
-                    }
+                    if (na != null) { cur = cur.withArgs(na); changes++; }
                 }
                 for (Reg d : cur.dsts) {
                     copies.remove(d);
@@ -229,7 +211,7 @@ public final class Optimizer {
                 else if (isC(a, 0) && isConst(b) && val(b) != 0) r = Instr.mov(d, new Const(0));
                 break;
             case BR:
-                if (a instanceof Reg && a.equals(b)) {
+                if (a instanceof Reg && a.equals(b)) {      // x REL x
                     boolean t = in.rel == Instr.Rel.EQ || in.rel == Instr.Rel.LE || in.rel == Instr.Rel.GE;
                     r = Instr.jmp(t ? in.targets.get(0) : in.targets.get(1));
                 }
@@ -299,12 +281,6 @@ public final class Optimizer {
                     changes++;
                     key = null;
                 }
-                if (cur.op == Instr.Op.ASTORE) {
-                    Reg arr = (Reg) cur.arg(0);
-                    List<String> stale = new ArrayList<String>();
-                    for (Map.Entry<String, Avail> e : avail.entrySet()) if (e.getValue().isLoad && e.getValue().deps.contains(arr)) stale.add(e.getKey());
-                    for (String k : stale) avail.remove(k);
-                }
                 for (Reg d : cur.dsts) {
                     List<String> stale = new ArrayList<String>();
                     for (Map.Entry<String, Avail> e : avail.entrySet())
@@ -324,10 +300,12 @@ public final class Optimizer {
 
     private static boolean removable(Instr in) {
         switch (in.op) {
-            case MOV: case ADD: case SUB: case MUL: case NEG: case ALEN: case ACOPY:
+            case MOV: case ADD: case SUB: case MUL: case NEG: case ALEN:
                 return true;
             case DIV:
                 return isConst(in.arg(1)) && val(in.arg(1)) != 0;
+            case ASET:
+                return isConst(in.arg(1)) && val(in.arg(1)) >= 0;
             default:
                 return false;
         }
@@ -343,9 +321,7 @@ public final class Optimizer {
             for (int i = b.instrs.size() - 1; i >= 0; i--) {
                 Instr in = b.instrs.get(i);
                 boolean dead = removable(in);
-                if (dead) for (Reg d : in.dsts) if (live.contains(d)) {
-                    dead = false; break;
-                }
+                if (dead) for (Reg d : in.dsts) if (live.contains(d)) { dead = false; break; }
                 if (dead) { removed++; continue; }
                 live.removeAll(in.dsts);
                 live.addAll(in.uses());
@@ -488,6 +464,7 @@ public final class Optimizer {
             } while (step > 0);
             return total;
         }
+
 
         private static String esc(String s) {
             return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("<", "\\<").replace(">", "\\>")

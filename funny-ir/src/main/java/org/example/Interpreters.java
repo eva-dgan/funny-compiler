@@ -70,6 +70,13 @@ public final class Interpreters {
             return a / b;
         }
 
+        public static int[] set(int[] a, int i, int v) {
+            if (i < 0) throw new ExecError("index out of bounds");
+            int[] r = java.util.Arrays.copyOf(a, Math.max(a.length, i + 1));
+            r[i] = v;
+            return r;
+        }
+
         public static int at(int[] arr, int i) {
             if (i < 0 || i >= arr.length) throw new ExecError("index out of bounds");
             return arr[i];
@@ -78,7 +85,9 @@ public final class Interpreters {
 
     public static final class ExecError extends RuntimeException {
         public final boolean stepLimit;
-        public ExecError(String msg) { this(msg, false); }
+        public ExecError(String msg) {
+            this(msg, false);
+        }
         public ExecError(String msg, boolean stepLimit) {
             super(msg, null, false, false);
             this.stepLimit = stepLimit;
@@ -114,8 +123,7 @@ public final class Interpreters {
 
         private int[] arrOf(Operand o, Map<String, Object> env) {
             Object v = env.get(((Reg) o).name);
-            if (v == null) throw new ExecError("use of uninitialized array " + o);
-            return (int[]) v;
+            return v == null ? new int[0] : (int[]) v;
         }
 
         private List<Object> call(IRFunction f, List<Object> args) {
@@ -126,7 +134,7 @@ public final class Interpreters {
                 for (Instr in : b.instrs) {
                     if (++steps > limit) throw new ExecError("step limit", true);
                     switch (in.op) {
-                        case MOV: env.put(in.dst().name, intOf(in.arg(0), env)); break;
+                        case MOV: env.put(in.dst().name, valOf(in.arg(0), env)); break;
                         case ADD: env.put(in.dst().name, intOf(in.arg(0), env) + intOf(in.arg(1), env)); break;
                         case SUB: env.put(in.dst().name, intOf(in.arg(0), env) - intOf(in.arg(1), env)); break;
                         case MUL: env.put(in.dst().name, intOf(in.arg(0), env) * intOf(in.arg(1), env)); break;
@@ -137,15 +145,12 @@ public final class Interpreters {
                             env.put(in.dst().name, Exec.at(a, intOf(in.arg(1), env)));
                             break;
                         }
-                        case ASTORE: {
+                        case ASET: {
                             int[] a = arrOf(in.arg(0), env);
-                            int i = intOf(in.arg(1), env), v = intOf(in.arg(2), env);
-                            Exec.at(a, i);
-                            a[i] = v;
+                            env.put(in.dst().name, Exec.set(a, intOf(in.arg(1), env), intOf(in.arg(2), env)));
                             break;
                         }
                         case ALEN: env.put(in.dst().name, arrOf(in.arg(0), env).length); break;
-                        case ACOPY: env.put(in.dst().name, arrOf(in.arg(0), env).clone()); break;
                         case CALL: {
                             List<Object> as = new ArrayList<Object>();
                             for (Operand o : in.args) as.add(o instanceof Const ? (Object) ((Const) o).value : Exec.copyVal(valOf(o, env)));
@@ -197,7 +202,10 @@ public final class Interpreters {
 
         private static final class Ret extends RuntimeException {
             final List<Object> vals;
-            Ret(List<Object> v) { super(null, null, false, false); vals = v; }
+            Ret(List<Object> v) {
+                super(null, null, false, false);
+                vals = v;
+            }
         }
 
         public Exec.Result run(String func, List<Object> args) {
@@ -247,11 +255,11 @@ public final class Interpreters {
                 case "Assign": env.put(s.kids.get(0).value, Exec.copyVal(expr(s.kids.get(1), env))); break;
                 case "ArrayAssign": {
                     Node t = s.kids.get(0);
-                    int[] a = arr(env.get(t.kids.get(0).value));
+                    String name = t.kids.get(0).value;
+                    int[] a = arr(env.get(name));
                     int i = (Integer) expr(t.kids.get(1), env);
                     int v = (Integer) expr(s.kids.get(1), env);
-                    Exec.at(a, i);
-                    a[i] = v;
+                    env.put(name, Exec.set(a, i, v));
                     break;
                 }
                 case "TupleAssign": {
@@ -267,9 +275,7 @@ public final class Interpreters {
                 }
                 case "While": {
                     Node body = s.kids.get(s.kids.size() - 1);
-                    while (cond(s.kids.get(0), env)) {
-                        tick(); stmt(body.kids.get(0), env);
-                    }
+                    while (cond(s.kids.get(0), env)) { tick(); stmt(body.kids.get(0), env); }
                     break;
                 }
                 case "Assert": {
@@ -283,8 +289,7 @@ public final class Interpreters {
         }
 
         private static int[] arr(Object o) {
-            if (o == null) throw new ExecError("use of uninitialized array");
-            return (int[]) o;
+            return o == null ? new int[0] : (int[]) o;
         }
 
         private static boolean executable(Node c) {
@@ -324,7 +329,7 @@ public final class Interpreters {
                 case "Num": return new BigInteger(e.value).intValue();
                 case "Var": {
                     Object v = env.get(e.value);
-                    if (v == null && types.get(e) == Type.INT_ARRAY) throw new ExecError("use of uninitialized array");
+                    if (v == null && types.get(e) == Type.INT_ARRAY) return new int[0];
                     return v;
                 }
                 case "Binary": {

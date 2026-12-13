@@ -7,7 +7,6 @@ import org.example.funny.parser.Node;
 
 import java.util.*;
 
-
 public final class SemanticAnalyzer {
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     private final Map<String, Type.FuncType> functions = new HashMap<>();
@@ -121,7 +120,8 @@ public final class SemanticAnalyzer {
         Token at = new Token(TokenType.IDENTIFIER, vd.value, vd.line, vd.col);
         if (!scope.define(vd.value, type, readOnly, kind, at, diagnostics)) return null;
         SymbolTable.Symbol s = scope.lookupLocal(vd.value);
-        s.isInitialized = kind == SymbolTable.Kind.PARAM || kind == SymbolTable.Kind.QUANT;
+        s.isInitialized = kind == SymbolTable.Kind.PARAM || kind == SymbolTable.Kind.QUANT
+                || Type.INT_ARRAY.equals(type);
         functionVars.put(vd.value, s);
         if (type != null) nodeTypes.put(vd, type);
         return s;

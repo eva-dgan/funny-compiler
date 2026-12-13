@@ -16,6 +16,7 @@
         <module>funny-ir</module>
         <module>funny-hoare</module>
         <module>funny-verification</module>
+        <module>funny-ir/examples</module>
     </modules>
 
     <properties>
