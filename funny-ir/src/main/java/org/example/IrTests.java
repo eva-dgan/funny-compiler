@@ -72,6 +72,7 @@ public final class IrTests {
             for (int j = i + 1; j < f.params.size(); j++)
                 if (f.params.get(i).type == f.params.get(j).type && a.color.get(f.params.get(i)).equals(a.color.get(f.params.get(j)))) paramsOk = false;
         check(name + ": params have distinct slots in " + f.name, paramsOk);
+
         check(name + ": colors <= nodes in " + f.name, a.colors() <= Math.max(1, a.graph.size()));
     }
 
@@ -677,12 +678,12 @@ public final class IrTests {
             int methods = 0;
             for (java.lang.reflect.Method m : k.getDeclaredMethods()) methods++;
             check("class: все функции стали методами (" + methods + ")", methods == c.optimized.functions.size());
-            // типы сигнатур: int -> int, int[] -> ImmutableIntArray, несколько int -> int[], смесь -> Object[]
-            check("sig: sum", sig(k, "sum").equals("(org.example.ImmutableIntArray)int"));
+
+            check("sig: sum", sig(k, "sum").equals("(ImmutableIntArray)int"));
             check("sig: minmax", sig(k, "minmax").equals("(int,int)int[]"));
-            check("sig: split", sig(k, "split").equals("(org.example.ImmutableIntArray)java.lang.Object[]"));
-            check("sig: fill", sig(k, "fill").equals("(int)org.example.ImmutableIntArray"));
-            // верификатор JVM: класс с реальной загрузкой и линковкой всех методов
+            check("sig: split", sig(k, "split").equals("(ImmutableIntArray)java.lang.Object[]"));
+            check("sig: fill", sig(k, "fill").equals("(int)ImmutableIntArray"));
+
             Class.forName(c.className, true, k.getClassLoader());
             check("class: загружен и прошёл верификацию", true);
         }
@@ -699,13 +700,15 @@ public final class IrTests {
         }
 
         static void testRuntime() {
-            ImmutableIntArray a = ImmutableIntArray.of(1, 2);
-            ImmutableIntArray b = a.set(4, 9);
-            check("runtime: set не меняет исходный", a.length() == 2 && a.get(1) == 2);
-            check("runtime: set удлиняет и заполняет нулями", b.length() == 5 && b.get(2) == 0 && b.get(4) == 9);
-            check("runtime: EMPTY", ImmutableIntArray.EMPTY.length() == 0);
-            try { a.get(2); check("runtime: get за границей", false); } catch (ArrayIndexOutOfBoundsException e) { check("runtime: get за границей", true); }
-            try { a.set(-1, 0); check("runtime: set с отрицательным индексом", false); } catch (ArrayIndexOutOfBoundsException e) { check("runtime: set с отрицательным индексом", true); }
+            Class<?>[] I2 = {int.class, int.class}, I1 = {int.class}, N = {};
+            Object a = Jvm.FunnyCompiler.wrap(new int[]{1, 2});
+            Object b = Jvm.FunnyCompiler.invoke(a, "set", I2, 4, 9);
+            int la = (Integer) Jvm.FunnyCompiler.invoke(a, "length", N), lb = (Integer) Jvm.FunnyCompiler.invoke(b, "length", N);
+            check("runtime: set не меняет исходный", la == 2 && (Integer) Jvm.FunnyCompiler.invoke(a, "get", I1, 1) == 2);
+            check("runtime: set удлиняет и заполняет нулями", lb == 5 && (Integer) Jvm.FunnyCompiler.invoke(b, "get", I1, 2) == 0 && (Integer) Jvm.FunnyCompiler.invoke(b, "get", I1, 4) == 9);
+            check("runtime: EMPTY", (Integer) Jvm.FunnyCompiler.invoke(Jvm.FunnyCompiler.empty(), "length", N) == 0);
+            try { Jvm.FunnyCompiler.invoke(a, "get", I1, 2); check("runtime: get за границей", false); } catch (ArrayIndexOutOfBoundsException e) { check("runtime: get за границей", true); }
+            try { Jvm.FunnyCompiler.invoke(a, "set", I2, -1, 0); check("runtime: set с отрицательным индексом", false); } catch (ArrayIndexOutOfBoundsException e) { check("runtime: set с отрицательным индексом", true); }
         }
 
         static void testFuzz(int programs) throws Exception {
@@ -738,12 +741,102 @@ public final class IrTests {
             check("fuzz: most generated programs are valid", built >= programs * 0.8);
         }
 
+        static final String ALGO =
+                "sort(v: int[]) returns a: int[] uses i, j, t, n { a = v; n = length(a); i = 0;\n" +
+                        "  while (i < n) { j = 0; while (j < n - 1 - i) { if (a[j] > a[j + 1]) { t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; } j = j + 1; } i = i + 1; } }\n" +
+                        "reverse(v: int[]) returns r: int[] uses i, n { n = length(v); i = 0; while (i < n) { r[i] = v[n - 1 - i]; i = i + 1; } }\n" +
+                        "prefix(v: int[]) returns r: int[] uses i, s { s = 0; i = 0; while (i < length(v)) { s = s + v[i]; r[i] = s; i = i + 1; } }\n" +
+                        "maxArr(v: int[]) returns m: int uses i { m = v[0]; i = 1; while (i < length(v)) { if (v[i] > m) { m = v[i]; } i = i + 1; } }\n" +
+                        "divmod(a: int, b: int) returns q: int, r: int { q = a / b; r = a - q * b; }\n" +
+                        "bump(v: int[]) returns r: int[] { r = v; r[0] = 100; }\n" +
+                        "keepCaller(v: int[]) returns a: int[], b: int[], c: int uses t { a = v; b = bump(a); t = bump(b); c = a[0] + b[0] + length(t); }\n" +
+                        "lastDiv(v: int[], d: int) returns q: int, r: int uses n { n = length(v); q, r = divmod(v[n - 1], d); }\n";
+
+        static void testReference() throws Exception {
+            for (Cfg cfg : Cfg.values()) {
+                Jvm.FunnyCompiler.Compiled c = build(ALGO, cfg);
+                Class<?> k = Jvm.FunnyCompiler.load(c);
+                Random rnd = new Random(7);
+                for (int t = 0; t < 40; t++) {
+                    int[] v = new int[rnd.nextInt(8)];
+                    for (int i = 0; i < v.length; i++) v[i] = rnd.nextInt(41) - 20;
+                    int[] sorted = v.clone(); Arrays.sort(sorted);
+                    int[] rev = new int[v.length];
+                    for (int i = 0; i < v.length; i++) rev[i] = v[v.length - 1 - i];
+                    int[] pre = new int[v.length];
+                    for (int i = 0, s = 0; i < v.length; i++) { s += v[i]; pre[i] = s; }
+                    expect(k, c, cfg, "sort", args(v), sorted);
+                    expect(k, c, cfg, "reverse", args(v), rev);
+                    expect(k, c, cfg, "prefix", args(v), pre);
+                    if (v.length > 0) {
+                        int m = v[0]; for (int x : v) m = Math.max(m, x);
+                        expect(k, c, cfg, "maxArr", args(v), m);
+                        int d = rnd.nextInt(9) - 4;
+                        if (d != 0) expect(k, c, cfg, "lastDiv", args(v, d), v[v.length - 1] / d, v[v.length - 1] - (v[v.length - 1] / d) * d);
+                        else expectError(k, c, cfg, "lastDiv", args(v, d), "division by zero");
+                    } else {
+                        expectError(k, c, cfg, "maxArr", args(v), "index out of bounds");
+                        expectError(k, c, cfg, "lastDiv", args(v, 3), "index out of bounds");
+                    }
+                    int a = rnd.nextInt(2001) - 1000, b = rnd.nextInt(21) - 10;
+                    if (b != 0) expect(k, c, cfg, "divmod", args(a, b), a / b, a - (a / b) * b);
+                }
+                expect(k, c, cfg, "divmod", args(Integer.MIN_VALUE, -1), Integer.MIN_VALUE, 0);
+
+                expect(k, c, cfg, "keepCaller", args(arr(1, 2, 3)), arr(1, 2, 3), arr(100, 2, 3), 1 + 100 + 3);
+            }
+        }
+
+        static int cli(String... a) throws Exception {
+            java.io.PrintStream sink = new java.io.PrintStream(new java.io.ByteArrayOutputStream());
+            return Jvm.FunnyCompiler.cli(a, sink, sink);
+        }
+
+        static void testCli() throws Exception {
+            java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("funny");
+            java.nio.file.Path good = dir.resolve("algo.funny"), bad = dir.resolve("bad.funny");
+            java.nio.file.Files.write(good, ALGO.getBytes("UTF-8"));
+            java.nio.file.Files.write(bad, "f(a: int[]) returns r: int { a[0] = 1; r = zzz; }".getBytes("UTF-8"));
+            String out = dir.resolve("out").toString();
+            check("cli: только компиляция, код 0", cli(good.toString(), "-o", out) == 0);
+            java.nio.file.Path cf = dir.resolve("out").resolve("algo.class");
+            check("cli: .class записан и начинается с CAFEBABE", java.nio.file.Files.exists(cf) && java.nio.file.Files.readAllBytes(cf)[0] == (byte) 0xCA);
+            check("cli: --run + --expect значение", cli(good.toString(), "-o", out, "--run", "divmod", "17", "5", "--expect", "[3, 2]") == 0);
+            check("cli: массив в аргументах", cli(good.toString(), "-o", out, "--run", "sort", "[3,1,2]", "--expect", "[[1, 2, 3]]") == 0);
+            check("cli: --expect исключение", cli(good.toString(), "-o", out, "--run", "divmod", "1", "0", "--expect", "error: division by zero") == 0);
+            check("cli: выход за границы (код 3)", cli(good.toString(), "-o", out, "--run", "maxArr", "[]") == 3);
+            check("cli: неверный --expect (код 4)", cli(good.toString(), "-o", out, "--run", "divmod", "7", "2", "--expect", "[0, 0]") == 4);
+            check("cli: ошибки компиляции (код 1)", cli(bad.toString(), "-o", out) == 1);
+            check("cli: неверное число аргументов (код 2)", cli(good.toString(), "-o", out, "--run", "divmod", "1") == 2);
+            check("cli: неверный тип аргумента (код 2)", cli(good.toString(), "-o", out, "--run", "sort", "5") == 2);
+
+            java.net.URLClassLoader ucl = new java.net.URLClassLoader(new java.net.URL[]{dir.resolve("out").toUri().toURL()}, Jvm.class.getClassLoader());
+            Class<?> k = Class.forName("algo", true, ucl);
+            int[] qr = (int[]) k.getMethod("divmod", int.class, int.class).invoke(null, 17, 5);
+            check("cli: класс с диска, divmod(17,5) = [3,2]", qr.length == 2 && qr[0] == 3 && qr[1] == 2);
+            try { k.getMethod("divmod", int.class, int.class).invoke(null, 1, 0); check("jvm: ArithmeticException", false); }
+            catch (java.lang.reflect.InvocationTargetException e) { check("jvm: деление на 0 -> ArithmeticException", e.getCause() instanceof ArithmeticException); }
+            try { k.getMethod("maxArr", Jvm.FunnyCompiler.arrayClass()).invoke(null, Jvm.FunnyCompiler.empty()); check("jvm: AIOOBE", false); }
+            catch (java.lang.reflect.InvocationTargetException e) { check("jvm: выход за границы -> ArrayIndexOutOfBoundsException", e.getCause() instanceof ArrayIndexOutOfBoundsException); }
+        }
+
+        static void testNegativeMore() {
+            negative("массив вместо int в аргументе", "g(x: int) returns y: int { y = x; }\nf(v: int[]) returns r: int { r = g(v); }", 2, 36, "argument 1 type mismatch");
+            negative("int в int[]", "f(a: int) returns r: int[] { r = a; }", 1, 32, "type mismatch");
+            negative("индекс-массив", "f(v: int[], w: int[]) returns r: int { r = v[w]; }", 1, 45, "array index must be int");
+            negative("запись в параметр-массив целиком", "f(v: int[]) returns r: int[] { v = r; }", 1, 32, "read-only parameter 'v'");
+            negative("присваивание индексу параметра в цикле", "f(v: int[]) returns r: int uses i { i = 0; while (i < 3) { v[i] = 0; i = i + 1; } r = 0; }", 1, 60, "read-only parameter 'v'");
+        }
+
         public static void run(String[] args) throws Exception {
             int fuzz = args.length > 0 ? Integer.parseInt(args[0]) : 200;
             testNegative();
+            testNegativeMore();
             testRuntime();
             testPositive();
             testClassFile();
+            testReference();
+            testCli();
             testFuzz(fuzz);
             System.out.println("JVM runs: " + jvmRuns);
             System.out.println("passed=" + passed + " failed=" + failed);

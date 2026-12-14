@@ -32,7 +32,7 @@ import org.example.Interpreters.Exec;
 public final class Jvm {
     private Jvm() {}
 
-    public static final String ARR = "org/example/ImmutableIntArray";
+    public static final String ARR = "ImmutableIntArray";
     public static final String ARR_DESC = "L" + ARR + ";";
 
     public static String desc(IrType t) { return t == IrType.INT ? "I" : ARR_DESC; }
@@ -97,49 +97,20 @@ public final class Jvm {
         final List<Object[]> fixups = new ArrayList<Object[]>();
         int depth, maxStack, maxLocals;
 
-        Code(Pool cp) {
-            this.cp = cp;
-        }
+        Code(Pool cp) { this.cp = cp; }
 
-        int pos() {
-            return buf.size();
-        }
-        void u1(int b) {
-            buf.write(b);
-        }
-        void u2(int v) {
-            buf.write(v >> 8);
-            buf.write(v);
-        }
-        void stack(int delta) {
-            depth += delta;
-            if (depth > maxStack) maxStack = depth;
-            if (depth < 0) throw new IllegalStateException("stack underflow");
-        }
+        int pos() { return buf.size(); }
+        void u1(int b) { buf.write(b); }
+        void u2(int v) { buf.write(v >> 8); buf.write(v); }
+        void stack(int delta) { depth += delta; if (depth > maxStack) maxStack = depth; if (depth < 0) throw new IllegalStateException("stack underflow"); }
 
-        void label(String l) {
-            labelPos.put(l, pos());
-            depth = 0;
-        }
+        void label(String l) { labelPos.put(l, pos()); depth = 0; }
 
         void iconst(int v) {
             if (v >= -1 && v <= 5) u1(3 + v);
-            else if (v >= -128 && v <= 127) {
-                u1(0x10); u1(v);
-            }
-            else if (v >= -32768 && v <= 32767) {
-                u1(0x11); u2(v);
-            }
-            else {
-                int i = cp.integer(v);
-                if (i < 256) {
-                    u1(0x12);
-                    u1(i);
-                } else {
-                    u1(0x13);
-                    u2(i);
-                }
-            }
+            else if (v >= -128 && v <= 127) { u1(0x10); u1(v); }
+            else if (v >= -32768 && v <= 32767) { u1(0x11); u2(v); }
+            else { int i = cp.integer(v); if (i < 256) { u1(0x12); u1(i); } else { u1(0x13); u2(i); } }
             stack(1);
         }
 
@@ -148,26 +119,12 @@ public final class Jvm {
             else if (slot <= 255) { u1(op); u1(slot); }
             else { u1(0xc4); u1(op); u2(slot); }
         }
-        void iload(int s) {
-            local(0x1a, 0x15, s);
-            stack(1);
-        }
-        void aload(int s) {
-            local(0x2a, 0x19, s);
-            stack(1);
-        }
-        void istore(int s) {
-            local(0x3b, 0x36, s);
-            stack(-1);
-        }
-        void astore(int s) {
-            local(0x4b, 0x3a, s);
-            stack(-1);
-        }
+        void iload(int s) { local(0x1a, 0x15, s); stack(1); }
+        void aload(int s) { local(0x2a, 0x19, s); stack(1); }
+        void istore(int s) { local(0x3b, 0x36, s); stack(-1); }
+        void astore(int s) { local(0x4b, 0x3a, s); stack(-1); }
 
-        void op(int opcode, int delta) {
-            u1(opcode); stack(delta);
-        }
+        void op(int opcode, int delta) { u1(opcode); stack(delta); }
         void invoke(int opcode, String owner, String name, String d, int delta) { u1(opcode); u2(cp.method(owner, name, d)); stack(delta); }
 
         void jump(int opcode, String target, int delta) {
@@ -207,6 +164,7 @@ public final class Jvm {
 
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             DataOutputStream o = new DataOutputStream(bo);
+
             o.writeInt(0xCAFEBABE);
             o.writeShort(0);
             o.writeShort(49);
@@ -263,14 +221,8 @@ public final class Jvm {
         c.className = opt.className;
         c.maxLocals = nLocals;
         for (int s = paramSlots; s <= scratch; s++) {
-            if (s < slotTypes.size() && slotTypes.get(s) == IrType.INT) {
-                c.iconst(0);
-                c.istore(s);
-            }
-            else {
-                emptyArray(c);
-                c.astore(s);
-            }
+            if (s < slotTypes.size() && slotTypes.get(s) == IrType.INT) { c.iconst(0); c.istore(s); }
+            else { emptyArray(c); c.astore(s); }
         }
 
         for (int bi = 0; bi < f.blocks.size(); bi++) {
@@ -386,14 +338,8 @@ public final class Jvm {
                 }
                 boolean ints = allInt(rets);
                 c.iconst(rets.size());
-                if (ints) {
-                    c.u1(0xbc);
-                    c.u1(10);
-                }
-                else {
-                    c.u1(0xbd);
-                    c.u2(c.cp.cls("java/lang/Object"));
-                }
+                if (ints) { c.u1(0xbc); c.u1(10); }
+                else { c.u1(0xbd); c.u2(c.cp.cls("java/lang/Object")); }
                 for (int i = 0; i < rets.size(); i++) {
                     c.op(0x59, 1); c.iconst(i);
                     load(c, in.arg(i), slot);
@@ -424,7 +370,7 @@ public final class Jvm {
     private static int ifcmp(Instr.Rel r) {
         switch (r) {
             case EQ: return 0x9f; case NE: return 0xa0; case LT: return 0xa1;
-            case GE: return 0xa2; case GT: return 0xa3; default: return 0xa4;   // LE
+            case GE: return 0xa2; case GT: return 0xa3; default: return 0xa4;
         }
     }
 
@@ -466,17 +412,11 @@ public final class Jvm {
         }
 
         private static final class Loader extends ClassLoader {
-            Loader() {
-                super(FunnyCompiler.class.getClassLoader());
-            }
-            Class<?> define(String name, byte[] b) {
-                return defineClass(name, b, 0, b.length);
-            }
+            Loader() { super(FunnyCompiler.class.getClassLoader()); }
+            Class<?> define(String name, byte[] b) { return defineClass(name, b, 0, b.length); }
         }
 
-        public static Class<?> load(Compiled c) {
-            return new Loader().define(c.className, c.classBytes);
-        }
+        public static Class<?> load(Compiled c) { return new Loader().define(c.className, c.classBytes); }
 
         public static Exec.Result run(Class<?> cls, final IRFunction sig, final List<Object> args, long timeoutMs) {
             final Method m = findMethod(cls, sig);
@@ -489,7 +429,7 @@ public final class Jvm {
                         Object[] a = new Object[args.size()];
                         for (int i = 0; i < a.length; i++) {
                             Object v = args.get(i);
-                            a[i] = v instanceof int[] ? ImmutableIntArray.of((int[]) v) : v;
+                            a[i] = v instanceof int[] ? wrap((int[]) v) : v;
                         }
                         return m.invoke(null, a);
                     }
@@ -533,13 +473,41 @@ public final class Jvm {
             return out;
         }
 
-        private static Object norm(Object v) {
-            return v instanceof ImmutableIntArray ? ((ImmutableIntArray) v).toArray() : v;
+        private static Object norm(Object v) { return v != null && v.getClass() == arrayClass() ? unwrap(v) : v; }
+
+        private static Class<?> arrCls;
+        public static Class<?> arrayClass() {
+            try { if (arrCls == null) arrCls = Class.forName("ImmutableIntArray"); return arrCls; }
+            catch (ClassNotFoundException e) { throw new IllegalStateException("класс ImmutableIntArray (пакет по умолчанию) не найден в classpath", e); }
+        }
+        public static Object wrap(int[] v) { return invoke(null, "of", new Class<?>[]{int[].class}, (Object) v); }
+        public static int[] unwrap(Object o) { return (int[]) invoke(o, "toArray", new Class<?>[0]); }
+        public static Object empty() {
+            try { return arrayClass().getField("EMPTY").get(null); } catch (Exception e) { throw new IllegalStateException(e); }
+        }
+
+        public static Object invoke(Object o, String name, Class<?>[] types, Object... args) {
+            try { return arrayClass().getMethod(name, types).invoke(o, args); }
+            catch (java.lang.reflect.InvocationTargetException e) {
+                if (e.getCause() instanceof RuntimeException) throw (RuntimeException) e.getCause();
+                throw new IllegalStateException(e.getCause());
+            } catch (Exception e) { throw new IllegalStateException(e); }
         }
 
         public static void main(String[] args) throws Exception {
+            System.exit(cli(args, System.out, System.err));
+        }
+
+        static final String USAGE = "usage: java org.example.Jvm <file.funny> [-o dir] [--class Name] [--no-opt | --opt список] [--regalloc] [--no-asserts] [--ir]\n"
+                + "                                 [--run функция арг...] [--expect результат]\n"
+                + "  -o dir      куда писать .class (по умолчанию out), имя класса по умолчанию = имя файла\n"
+                + "  --run f ... вызвать функцию f в JVM из записанного .class; массивы в аргументах: [1,2,3]\n"
+                + "  --expect    ожидаемый результат, например \"[610]\" или \"error: division by zero\"\n"
+                + "коды выхода: 0 успех, 1 ошибки компиляции, 2 неверные аргументы, 3 исключение при --run, 4 результат != --expect";
+
+        public static int cli(String[] args, java.io.PrintStream out, java.io.PrintStream err) throws Exception {
             Options o = new Options();
-            String file = null, outDir = null, runFn = null;
+            String file = null, outDir = "out", runFn = null, expect = null, cls = null;
             List<String> runArgs = new ArrayList<String>();
             boolean dumpIr = false;
             for (int i = 0; i < args.length; i++) {
@@ -548,39 +516,58 @@ public final class Jvm {
                 else if (a.equals("--opt")) o.passes = Optimizer.parse(args[++i]);
                 else if (a.equals("--regalloc")) o.regAlloc = true;
                 else if (a.equals("--no-asserts")) o.asserts = false;
-                else if (a.equals("--class")) o.className = args[++i];
+                else if (a.equals("--class")) cls = args[++i];
                 else if (a.equals("-o")) outDir = args[++i];
                 else if (a.equals("--ir")) dumpIr = true;
+                else if (a.equals("--expect")) expect = args[++i];
                 else if (a.equals("--run")) {
                     runFn = args[++i];
                     while (i + 1 < args.length && !args[i + 1].startsWith("--") && !args[i + 1].equals("-o")) runArgs.add(args[++i]);
                 } else file = a;
             }
-            if (file == null) { System.err.println("usage: FunnyCompiler <file.funny> [-o dir] [--class Name] [--no-opt|--opt list] [--regalloc] [--ir] [--run fn args...]"); System.exit(2); }
+            if (file == null) { err.println(USAGE); return 2; }
+            if (cls == null) {
+                String base = Paths.get(file).getFileName().toString();
+                int dot = base.lastIndexOf('.');
+                cls = (dot > 0 ? base.substring(0, dot) : base).replaceAll("[^A-Za-z0-9_$]", "_");
+                if (cls.isEmpty() || Character.isDigit(cls.charAt(0))) cls = "F" + cls;
+            }
+            o.className = cls;
             String src = new String(Files.readAllBytes(Paths.get(file)), StandardCharsets.UTF_8);
             Compiled c;
             try {
                 c = compile(src, o);
             } catch (Pipeline.FrontendError e) {
-                for (org.example.funny.parser.Diagnostic d : e.diagnostics) System.err.println(file + ":" + d);
-                System.exit(1);
-                return;
+                for (org.example.funny.parser.Diagnostic d : e.diagnostics) err.println(file + ":" + d);
+                return 1;
             }
-            if (dumpIr) System.out.println(IR.IRPrinter.text(c.optimized));
-            if (outDir != null) {
-                Path p = Paths.get(outDir, c.className + ".class");
-                if (p.getParent() != null) Files.createDirectories(p.getParent());
-                Files.write(p, c.classBytes);
-                System.out.println("written " + p + " (" + c.classBytes.length + " bytes)");
+            if (dumpIr) out.println(IR.IRPrinter.text(c.optimized));
+            Path p = Paths.get(outDir, c.className + ".class");
+            if (p.getParent() != null) Files.createDirectories(p.getParent());
+            Files.write(p, c.classBytes);
+            out.println("written " + p + " (" + c.classBytes.length + " bytes)");
+            if (runFn == null) return 0;
+
+            IRFunction sig = c.optimized.get(runFn);
+            if (sig == null) { err.println("no function " + runFn); return 2; }
+            if (sig.params.size() != runArgs.size()) { err.println(runFn + " expects " + sig.params.size() + " arguments, got " + runArgs.size()); return 2; }
+            List<Object> vals = new ArrayList<Object>();
+            for (int i = 0; i < runArgs.size(); i++) {
+                Object v = parseArg(runArgs.get(i));
+                if ((v instanceof int[]) != (sig.params.get(i).type == IrType.ARRAY)) { err.println("argument " + (i + 1) + " has the wrong type"); return 2; }
+                vals.add(v);
             }
-            if (runFn != null) {
-                IRFunction sig = c.optimized.get(runFn);
-                if (sig == null) { System.err.println("no function " + runFn); System.exit(1); }
-                List<Object> vals = new ArrayList<Object>();
-                for (String s : runArgs) vals.add(parseArg(s));
-                Exec.Result r = run(load(c), sig, vals, 10000);
-                System.out.println(r);
+
+            Class<?> k = new Loader().define(c.className, Files.readAllBytes(p));
+            Exec.Result r = run(k, sig, vals, 10000);
+            String text = r.toString();
+            out.println(text);
+            if (expect != null) {
+                boolean same = text.replaceAll("\\s+", "").equals(expect.replaceAll("\\s+", ""));
+                if (!same) { err.println("expected " + expect + ", got " + text); return 4; }
+                return 0;
             }
+            return r.error != null ? 3 : 0;
         }
 
         static Object parseArg(String s) {
